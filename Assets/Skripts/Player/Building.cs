@@ -30,35 +30,67 @@ public class Building : MonoBehaviour
             PlaceBlock();
 
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)// Левоя кнопка миши нажата
+        {
             BrokeBlock();
+        }
     }
 
     void PlaceBlock()// Ставим выбранный блок
     {
-        if (hotBar == null)
+        if (hotBar == null || hotBar.currentItem == null || !TryHit(out RaycastHit hit))
             return;
 
-        GameObject currentBlock = hotBar.currentItem;
-        if (currentBlock == null || !TryHit(out RaycastHit hit))
+        Chunk hitChunk = hit.collider.GetComponent<Chunk>();
+
+        if (hitChunk == null) return;
+
+        WorldGenerator world = hitChunk.GetComponentInParent<WorldGenerator>();
+
+        if (world == null || world.chunkMaterial == null) return;
+
+        BlockType currentBlock = hotBar.currentSlot.GetComponent<HotBarSlot>().myBlockType;
+
+        if (currentBlock == BlockType.Air)
             return;
 
-        Vector3 face = Vector3Int.RoundToInt(hit.normal);
-        Vector3 blockPosition = hit.collider.gameObject.layer == LayerMask.NameToLayer("block")
-            ? Vector3Int.RoundToInt(hit.collider.bounds.center) + face
-            : Vector3Int.RoundToInt(hit.point + face * 0.5f);// Клетка за выбранной гранью
-        Vector3 halfSize = Vector3.one * 0.499f;// Чуть меньше половины блока
-        if (Physics.CheckBox(blockPosition, halfSize, Quaternion.identity, Physics.AllLayers, QueryTriggerInteraction.Ignore))
-            return;// В клетке уже есть игрок или другой блок
+        Vector3 outsidePoint = hit.point + hit.normal * 0.01f;
 
-        Vector3 forward = face.y == 0f ? Vector3.up : Vector3.forward;
-        Quaternion rotation = Quaternion.LookRotation(forward, face);// Поворот блока по стороне
-        Instantiate(currentBlock, blockPosition, rotation);
+        if (!world.TryFindCell(outsidePoint, out Chunk chunk, out Vector3Int cell)) return;
+
+        BlockType block = chunk.GetBlock(cell.x, cell.y, cell.z);
+
+        if (block != BlockType.Air && block != BlockType.Water) return;
+
+        Physics.SyncTransforms();
+
+        Vector3 blockCenter = chunk.transform.TransformPoint(new Vector3(cell.x, cell.y, cell.z));
+
+        if (Physics.CheckBox(blockCenter, Vector3.one * 0.499f, chunk.transform.rotation, Physics.AllLayers, QueryTriggerInteraction.Ignore)) return;
+
+        chunk.SetBlock(cell.x, cell.y, cell.z, currentBlock);
+
+        chunk.BuildMesh(world.chunkMaterial);
     }
 
     void BrokeBlock()// Ломаем блок под прицелом
     {
-        if (TryHit(out RaycastHit hit) && hit.collider.gameObject.layer == LayerMask.NameToLayer("block"))
-            Destroy(hit.collider.gameObject);
+        if (!TryHit(out RaycastHit hit)) return;
+        Chunk chunk = hit.collider.GetComponent<Chunk>();
+
+        if (chunk == null) return;
+
+        Vector3 insidePoint = hit.point - hit.normal * 0.01f;
+        Vector3 localPoint = chunk.transform.InverseTransformPoint(insidePoint);
+        Vector3Int cell = Vector3Int.FloorToInt(localPoint + Vector3.one * 0.5f);
+        BlockType block = chunk.GetBlock(cell.x, cell.y, cell.z);
+
+        if (block == BlockType.Air || block == BlockType.Water) return;
+
+        chunk.SetBlock(cell.x, cell.y, cell.z, BlockType.Air);
+
+        WorldGenerator world = chunk.GetComponentInParent<WorldGenerator>();
+
+        chunk.BuildMesh(world.chunkMaterial);
     }
 
     bool TryHit(out RaycastHit hit)// Куда смотрит игрок

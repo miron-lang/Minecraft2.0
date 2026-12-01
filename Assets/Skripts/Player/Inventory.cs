@@ -8,7 +8,7 @@ public class Inventory : MonoBehaviour
     [Range(0, 8)]
     public int currentSlotIndex = 0;// Номер слота с нуля
 
-    private GameObject currentSlot;// Выбранный слот
+    public GameObject currentSlot;// Выбранный слот
     private RectTransform selectionFrame;// Рамка выбранного слота
 
     public GameObject currentItem

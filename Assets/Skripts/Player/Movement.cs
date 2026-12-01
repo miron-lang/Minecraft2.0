@@ -9,6 +9,7 @@ public class Movement : MonoBehaviour
     [Header("Rigid body")]
     private Rigidbody rb;// Физика игрока
     private BoxCollider bodyBox;// Хитбокс игрока
+    private PhysicsMaterial movementMaterial;
     private int bodyId;
     private int blockLayer;
     private Collider[] nearbyBlocks = new Collider[96];
@@ -89,6 +90,15 @@ public class Movement : MonoBehaviour
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         bodyBox = GetComponent<BoxCollider>();
+        movementMaterial = new PhysicsMaterial("Player sliing")
+        {
+            staticFriction = 0f,
+            dynamicFriction = 0f,
+            bounciness = 0f,
+            frictionCombine = PhysicsMaterialCombine.Minimum,
+            bounceCombine = PhysicsMaterialCombine.Minimum
+        };
+        bodyBox.sharedMaterial = movementMaterial;
         bodyId = bodyBox.GetInstanceID();
         bodyBox.hasModifiableContacts = true;
         blockLayer = LayerMask.GetMask("block");
@@ -353,5 +363,10 @@ public class Movement : MonoBehaviour
         if (step.z != 0f && CanSneakTo(rb.position + Vector3.forward * step.z))
             return Vector3.forward * velocity.z;
         return Vector3.zero;
+    }
+
+    private void OnDestroy()
+    {
+        if (movementMaterial != null) Destroy(movementMaterial);
     }
 }

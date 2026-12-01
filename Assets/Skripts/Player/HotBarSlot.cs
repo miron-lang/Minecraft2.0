@@ -5,6 +5,7 @@ public class HotBarSlot : MonoBehaviour
 {
     [Header("Item")]
     public GameObject myGameobject;// Блок в слоте
+    public BlockType myBlockType;
 
     [Header("Icon")]
     public Sprite mySprite;// Картинка этого блока
