@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using UnityEngine.Rendering;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public enum BlockType
 {
@@ -23,10 +23,20 @@ public class Chunk : MonoBehaviour
 
     public void BuildMesh(Material material)
     {
-        var triangles = new List<int>();
-        var vectices = new List<Vector3>();
+        BlockCatalog catalog = Resources.Load<BlockCatalog>("BlockCalog");
+
+        if (catalog == null)
+        {
+            Debug.LogError("Не найден кототлог блоков, нажми на tools/block/rebuild catalog");
+            return;
+        }
+
+        var triangles = new List<List<int>>();
+        var vertices = new List<Vector3>();
         var uv = new List<Vector2>();
-        Vector3Int[] directions = {Vector3Int.right, Vector3Int.left, Vector3Int.up, Vector3Int.down, Vector3Int.forward, Vector3Int.back};
+        var materials = new List<Material>();
+        var materialIndices = new Dictionary<Material, int>();
+        //Vector3Int[] directions = { Vector3Int.right, Vector3Int.left, Vector3Int.up, Vector3Int.down, Vector3Int.forward, Vector3Int.back };
 
         for (int x = 0; x < size; x++)
         {
@@ -38,16 +48,54 @@ public class Chunk : MonoBehaviour
 
                     if (IsSolid(block))
                     {
-                        foreach (Vector3Int direction in directions)
-                        {
-                            BlockType neighbor = GetBlock(x + direction.x, y + direction.y, z + direction.z);
+                        BlockCatalog.Template template = catalog.GetTemplate(block);// Мы получяем гиаметрию, uv и матерялы текущего блока
 
-                            if (IsSolid(neighbor))
+                        if (template == null)
+                        {
+                            continue;
+                        }
+
+                        foreach (BlockCatalog.Face face in template.faces)
+                        {
+                            if (face.direction != Vector3Int.zero)
                             {
-                                continue;
+                                Vector3Int neighborCell = new Vector3Int(x, y, z) + face.direction;
+                                BlockType neighbor = GetBlock(neighborCell.x, neighborCell.y, neighborCell.z);
+                                // У твёрдого соседа пытаемся получить шаблон.
+                                BlockCatalog.Template neighborTemplate = IsSolid(neighbor)
+                                    // Для воздуха и воды используем null.
+                                    ? catalog.GetTemplate(neighbor) : null;
+                                // Полностью закрытая соседним кубом грань не должна попадать в меш.
+                                if (neighborTemplate != null && neighborTemplate.occludes)
+                                    continue;// Переходим к следующему элементу ближайшего цикла.
                             }
 
-                            AddFace(new Vector3(x, y, z), direction, vectices, triangles, uv);
+                            // Проверяем, создавали ли уже подмеш для этого материала.
+                            if (!materialIndices.TryGetValue(face.material, out int submesh))
+                            {
+                                // Номер нового подмеша равен количеству уже добавленных материалов.
+                                submesh = materials.Count;
+                                // Запоминаем номер подмеша для данного материала.
+                                materialIndices.Add(face.material, submesh);
+                                // Добавляем материал в список renderer.
+                                materials.Add(face.material);
+                                // Создаём для материала отдельный список треугольников.
+                                triangles.Add(new List<int>());
+                            }
+
+                            // Запоминаем начало новых вершин внутри общего списка.
+                            int firstVertex = vertices.Count;
+                            // Центр текущего блока относительно чанка.
+                            Vector3 center = new Vector3(x, y, z);
+                            // Перебираем готовые вершины группы префаба.
+                            foreach (Vector3 vertex in face.vertices)
+                                vertices.Add(center + vertex);// Переносим вершины из центра префаба в клетку блока.
+
+                            // Копируем UV целиком, сохраняя их соответствие вершинам.
+                            uv.AddRange(face.uv);
+                            // Перебираем индексы исходных треугольников группы.
+                            foreach (int index in face.triangles)
+                                triangles[submesh].Add(firstVertex + index);// Сдвигаем индексы на начало добавленных вершин и записываем в нужный подмеш.
                         }
                     }
                 }
@@ -86,15 +134,18 @@ public class Chunk : MonoBehaviour
 
         generatedMesh.indexFormat = IndexFormat.UInt32;
 
-        generatedMesh.SetVertices(vectices);
-        generatedMesh.SetTriangles(triangles, 0);
-        generatedMesh.SetUVs(0, uv);
+        generatedMesh.SetVertices(vertices);
+        generatedMesh.subMeshCount = triangles.Count;
+        // Перебираем списки треугольников всех материалов.
+        for (int i = 0; i < triangles.Count; i++)
+            generatedMesh.SetTriangles(triangles[i], i); generatedMesh.SetUVs(0, uv);// Назначаем треугольники подмешу с тем же номером, что у материала.
 
         generatedMesh.RecalculateNormals();
         generatedMesh.RecalculateBounds();
 
         filter.sharedMesh = generatedMesh;
-        renderer.sharedMaterial = material;
+        renderer.sharedMaterials = materials.ToArray();
+        if (vertices.Count > 0)
         collider.sharedMesh = generatedMesh;
     }
 
@@ -103,7 +154,7 @@ public class Chunk : MonoBehaviour
         if (generatedMesh != null) Destroy(generatedMesh);
     }
 
-    private void AddFace(Vector3 blockCenter, Vector3Int diraction, List<Vector3> vertices, List<int> triangles, List<Vector2> uv)
+    private void AddFace(Vector3 blockCenter, Vector3Int diraction, List<Vector3> vertices, List<int> triangles, List<Vector2> uv, BlockType block)
     {
         Vector3 normal = diraction;
         Vector3 faceCenter = blockCenter + normal * 0.5f;
@@ -131,6 +182,20 @@ public class Chunk : MonoBehaviour
         uv.Add(new Vector3(1, 0));
         uv.Add(new Vector3(1, 1));
         uv.Add(new Vector3(0, 1));
+
+        //Vector2Int tile = GetTextureTile(block, diraction);
+
+        //float tileSize = 0.25f;
+
+        //float left = tile.x * tileSize;
+        //float bottom = tile.y * tileSize;
+        //float top = bottom + tileSize;
+        //float right = left + tileSize;
+
+        //uv.Add(new Vector3(left, bottom));
+        //uv.Add(new Vector3(right, bottom));
+        //uv.Add(new Vector3(right, top));
+        //uv.Add(new Vector3(left, top));
     }
 
     bool IsSolid(BlockType block)
@@ -207,7 +272,7 @@ public class Chunk : MonoBehaviour
                 SetBlock(localX, heightBlocks - 8, localZ, BlockType.Deepslate);
                 SetBlock(localX, heightBlocks - 9, localZ, BlockType.Deepslate);// Канец ставление блоков
 
-                for (int y = heightBlocks - 10;y < minY; y--)// Цыкл для бедрока
+                for (int y = heightBlocks - 10; y < minY; y--)// Цыкл для бедрока
                 {
                     SetBlock(localX, heightBlocks - y, localZ, BlockType.Bedrock);
                 }
@@ -220,62 +285,98 @@ public class Chunk : MonoBehaviour
 
             GenerateTrees(heights, desert, waterLevel);
         }
+    }
 
-        void SpawnNormalTree(int x, int groundY, int z, int treeHeight)
+    //private Vector2Int GetTextureTile(BlockType block, Vector3Int diraction)
+    //{
+    //    switch (block)
+    //    {
+    //        case BlockType.GrassBlock:
+    //            if (diraction == Vector3Int.up)
+    //            {
+    //                return new Vector2Int(1, 0);
+    //            }
+    //            if (diraction == Vector3Int.down)
+    //            {
+    //                return new Vector2Int(0, 0);
+    //            }
+    //            return new Vector2Int(2, 0);
+
+    //        case BlockType.Dirt:
+    //            return new Vector2Int(0, 0);
+
+    //        case BlockType.Sand:
+    //            return new Vector2Int(0, 1);
+
+    //        case BlockType.OakLog:
+    //            if (diraction == Vector3Int.down || diraction == Vector3Int.up)
+    //            {
+    //                return new Vector2Int(2, 1);
+    //            }
+    //            return new Vector2Int(1, 1);
+
+    //        case BlockType.OakLeaves:
+    //            return new Vector2Int(2, 2);
+
+    //        default:
+    //            return new Vector2Int(3, 0);
+    //    }
+    //}
+
+    void SpawnNormalTree(int x, int groundY, int z, int treeHeight)
+    {
+
+        for (int y = 1; y <= treeHeight; y++)
         {
-
-            for (int y = 1; y <= treeHeight; y++)
-            {
-                SetBlock(x, groundY + y, z, BlockType.OakLog);// Ставица брёвна
-            }
-
-            int crownY = groundY + treeHeight + 1;
-
-            for (int dx = -1; dx <= 1; dx++)
-            {
-                for (int dz = -1; dz <= 1; dz++)
-                {
-                    SetBlock(x + dx, crownY, z + dz, BlockType.OakLeaves);// Ставица листва
-                }
-            }
-
-            SetBlock(x, crownY + 1, z, BlockType.OakLeaves);// Верхнея Листва начяло
-            SetBlock(x + 1, crownY + 1, z, BlockType.OakLeaves);
-            SetBlock(x, crownY + 1, z + 1, BlockType.OakLeaves);
-            SetBlock(x - 1, crownY + 1, z, BlockType.OakLeaves);
-            SetBlock(x, crownY + 1, z - 1, BlockType.OakLeaves);// Верхнея Листва канец
+            SetBlock(x, groundY + y, z, BlockType.OakLog);// Ставица брёвна
         }
-        void GenerateTrees(int[,] heights, bool[,] desert, int waterLevel)
+
+        int crownY = groundY + treeHeight + 1;
+
+        for (int dx = -1; dx <= 1; dx++)
         {
-            for (int areaX = 0; areaX + 5 <= size; areaX += 5)
+            for (int dz = -1; dz <= 1; dz++)
             {
-                for (int areaZ = 0; areaZ + 5 <= size; areaZ += 5)
+                SetBlock(x + dx, crownY, z + dz, BlockType.OakLeaves);// Ставица листва
+            }
+        }
+
+        SetBlock(x, crownY + 1, z, BlockType.OakLeaves);// Верхнея Листва начяло
+        SetBlock(x + 1, crownY + 1, z, BlockType.OakLeaves);
+        SetBlock(x, crownY + 1, z + 1, BlockType.OakLeaves);
+        SetBlock(x - 1, crownY + 1, z, BlockType.OakLeaves);
+        SetBlock(x, crownY + 1, z - 1, BlockType.OakLeaves);// Верхнея Листва канец
+    }
+    void GenerateTrees(int[,] heights, bool[,] desert, int waterLevel)
+    {
+        for (int areaX = 0; areaX + 5 <= size; areaX += 5)
+        {
+            for (int areaZ = 0; areaZ + 5 <= size; areaZ += 5)
+            {
+                int x = areaX + Random.Range(1, 4);// X для дерва
+                int z = areaZ + Random.Range(1, 4);// Z для дерева
+
+                int groundY = heights[x, z];
+
+                if (!desert[x, z] && groundY >= waterLevel)
                 {
-                    int x = areaX + Random.Range(1, 4);// X для дерва
-                    int z = areaZ + Random.Range(1, 4);// Z для дерева
+                    int treeHeight = Random.Range(3, 5);
+                    bool hasSpace = true;
 
-                    int groundY = heights[x, z];
-
-                    if (!desert[x, z] && groundY >= waterLevel)
+                    for (int dx = -1; dx <= 1; dx++)
                     {
-                        int treeHeight = Random.Range(3, 5);
-                        bool hasSpace = true;
-
-                        for (int dx = -1; dx <= 1; dx++)
+                        for (int dz = -1; dz <= 1; dz++)
                         {
-                            for (int dz = -1; dz <= 1; dz++)
+                            if (heights[x + dx, z + dz] >= groundY + treeHeight + 2)
                             {
-                                if (heights[x + dx, z + dz] >= groundY + treeHeight+2)
-                                {
-                                    hasSpace = false;
-                                }
-        ;
+                                hasSpace = false;
                             }
+    ;
                         }
-
-
-                        if (hasSpace) SpawnNormalTree(x, groundY, z, treeHeight);// Дерева спвница
                     }
+
+
+                    if (hasSpace) SpawnNormalTree(x, groundY, z, treeHeight);// Дерева спвница
                 }
             }
         }
