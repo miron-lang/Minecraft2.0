@@ -4,6 +4,7 @@ using System;
 
 public class BlockCatalog : ScriptableObject
 {
+    [Serializable]
     public class Entry
     {
         public BlockType type;

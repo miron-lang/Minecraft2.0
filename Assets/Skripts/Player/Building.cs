@@ -46,12 +46,9 @@ public class Building : MonoBehaviour
 
         WorldGenerator world = hitChunk.GetComponentInParent<WorldGenerator>();
 
-        if (world == null || world.chunkMaterial == null) return;
+        if (world == null || world == null) return;
 
-        BlockType currentBlock = hotBar.currentSlot.GetComponent<HotBarSlot>().myBlockType;
-
-        if (currentBlock == BlockType.Air)
-            return;
+        if (hotBar.currentSlot == null || !hotBar.currentSlot.TryGetComponent(out HotBarSlot slot) || !slot.TryFindBlockType(out BlockType currentBlock)) return;
 
         Vector3 outsidePoint = hit.point + hit.normal * 0.01f;
 
@@ -69,7 +66,7 @@ public class Building : MonoBehaviour
 
         chunk.SetBlock(cell.x, cell.y, cell.z, currentBlock);
 
-        chunk.BuildMesh(world.chunkMaterial);
+        chunk.UpdateNeighborsMesh(cell);
     }
 
     void BrokeBlock()// Ломаем блок под прицелом
@@ -84,13 +81,13 @@ public class Building : MonoBehaviour
         Vector3Int cell = Vector3Int.FloorToInt(localPoint + Vector3.one * 0.5f);
         BlockType block = chunk.GetBlock(cell.x, cell.y, cell.z);
 
-        if (block == BlockType.Air || block == BlockType.Water) return;
+        if (block == BlockType.Air || block == BlockType.Water || block == BlockType.Bedrock) return;
 
         chunk.SetBlock(cell.x, cell.y, cell.z, BlockType.Air);
 
         WorldGenerator world = chunk.GetComponentInParent<WorldGenerator>();
 
-        chunk.BuildMesh(world.chunkMaterial);
+        chunk.UpdateNeighborsMesh(cell);
     }
 
     bool TryHit(out RaycastHit hit)// Куда смотрит игрок

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
-using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine;
 
 public enum BlockType
 {
@@ -21,9 +21,118 @@ public class Chunk : MonoBehaviour
 
     private Mesh generatedMesh;
 
-    public void BuildMesh(Material material)
+    private Mesh waterMesh;
+    private MeshFilter waterFilter;
+    private MeshRenderer waterRenderer;
+
+    int chunkIndexX;
+    int chunkIndexZ;
+
+    WorldGenerator world;
+
+    public void UpdateNeighborsMesh(Vector3Int cell)
     {
-        BlockCatalog catalog = Resources.Load<BlockCatalog>("BlockCalog");
+        BuildMesh();
+        if (cell.x == size - 1) world.GetChunk(chunkIndexX + 1, chunkIndexZ)?.BuildMesh();
+        if (cell.z == 0) world.GetChunk(chunkIndexX, chunkIndexZ - 1)?.BuildMesh();
+        if (cell.x == 0) world.GetChunk(chunkIndexX - 1, chunkIndexZ)?.BuildMesh();
+        if (cell.z == size - 1) world.GetChunk(chunkIndexX, chunkIndexZ + 1)?.BuildMesh();
+    }
+
+    public void BuildWaterMesh(BlockCatalog catalog)
+    {
+        BlockCatalog.Template template = catalog.GetTemplate(BlockType.Water);// Мы получяем гиаметрию, uv и матерялы текущего блока
+
+        if (template == null)
+        {
+            return;
+        }
+
+        if (waterFilter == null)
+        {
+            GameObject waterObject = new GameObject("Water");
+            waterObject.transform.SetParent(transform, false);
+
+            waterFilter = waterObject.AddComponent<MeshFilter>();
+            waterRenderer = waterObject.AddComponent<MeshRenderer>();
+
+            waterRenderer.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        var triangles = new List<int>();
+        var vertices = new List<Vector3>();
+        var uv = new List<Vector2>();
+
+        for (int x = 0; x < size; x++)
+        {
+            for (int y = minY; y <= maxY; y++)
+            {
+                for (int z = 0; z < size; z++)
+                {
+                    if (GetBlock(x, y, z) != BlockType.Water) continue;
+
+                    foreach (BlockCatalog.Face face in template.faces)
+                    {
+                        if (face.direction != Vector3Int.zero)
+                        {
+                            Vector3Int neighborCell = new Vector3Int(x, y, z) + face.direction;
+                            BlockType neighbor = GetBlockWithNeighbors(neighborCell.x, neighborCell.y, neighborCell.z);
+
+                            if (neighbor == BlockType.Water) continue;
+                            if (IsSolid(neighbor))
+                            {
+                                // У твёрдого соседа пытаемся получить шаблон.
+                                BlockCatalog.Template neighborTemplate = catalog.GetTemplate(neighbor);
+                                // Полностью закрытая соседним кубом грань не должна попадать в меш.
+
+                                if (neighborTemplate != null && neighborTemplate.occludes)
+                                    continue;// Переходим к следующему элементу ближайшего цикла.
+                            }
+                        }
+
+                        int firstVertex = vertices.Count;
+                        Vector3 center = new Vector3(x, y, z);
+
+                        // Перебираем готовые вершины группы префаба.
+                        foreach (Vector3 vertex in face.vertices)
+                            vertices.Add(center + vertex);// Переносим вершины из центра префаба в клетку блока.
+
+                        // Копируем UV целиком, сохраняя их соответствие вершинам.
+                        uv.AddRange(face.uv);
+                        // Перебираем индексы исходных треугольников группы.
+                        foreach (int index in face.triangles)
+                            triangles.Add(firstVertex + index);// Сдвигаем индексы на начало добавленных вершин и записываем в нужный подмеш.
+                    }
+                }
+            }
+        }
+        waterFilter.sharedMesh = null;
+
+        if (waterMesh != null) Destroy(waterMesh);
+        waterMesh = new Mesh();
+
+        waterMesh.name = $"{name}_water";
+
+        waterMesh.indexFormat = IndexFormat.UInt32;
+
+        waterMesh.SetVertices(vertices);// Перебираем списки треугольников всех материалов.
+
+        waterMesh.SetTriangles(triangles, 0);
+        waterMesh.SetUVs(0, uv);// Назначаем треугольники подмешу с тем же номером, что у материала.
+
+        generatedMesh.RecalculateNormals();
+        generatedMesh.RecalculateBounds();
+
+        waterFilter.sharedMesh = waterMesh;
+        waterRenderer.sharedMaterial = template.faces[0].material;
+
+        waterRenderer.enabled = vertices.Count > 0;
+
+    }
+
+    public void BuildMesh()
+    {
+        BlockCatalog catalog = Resources.Load<BlockCatalog>("BlockCatalog");
 
         if (catalog == null)
         {
@@ -60,7 +169,7 @@ public class Chunk : MonoBehaviour
                             if (face.direction != Vector3Int.zero)
                             {
                                 Vector3Int neighborCell = new Vector3Int(x, y, z) + face.direction;
-                                BlockType neighbor = GetBlock(neighborCell.x, neighborCell.y, neighborCell.z);
+                                BlockType neighbor = GetBlockWithNeighbors(neighborCell.x, neighborCell.y, neighborCell.z);
                                 // У твёрдого соседа пытаемся получить шаблон.
                                 BlockCatalog.Template neighborTemplate = IsSolid(neighbor)
                                     // Для воздуха и воды используем null.
@@ -147,11 +256,33 @@ public class Chunk : MonoBehaviour
         renderer.sharedMaterials = materials.ToArray();
         if (vertices.Count > 0)
         collider.sharedMesh = generatedMesh;
+
+        BuildWaterMesh(catalog);
+    }
+
+    BlockType GetBlockWithNeighbors(int x, int y, int z)
+    {
+        if (y < minY || y > maxY) return BlockType.Air;
+
+        if (x >= 0 && x < size && z >= 0 && z < size) return GetBlock(x, y, z);
+
+        int offsetX = Mathf.FloorToInt((float) x / size);
+        int offsetZ = Mathf.FloorToInt((float) z / size);
+
+        Chunk neighbor = world.GetChunk(chunkIndexX + offsetX, chunkIndexZ + offsetZ);
+
+        if (neighbor == null) return BlockType.Air;
+
+        int localX = x - offsetX * size;
+        int localZ = z - offsetZ * size;
+
+        return neighbor.GetBlock(localX, y, localZ);
     }
 
     void OnDestroy()
     {
         if (generatedMesh != null) Destroy(generatedMesh);
+        if (waterMesh != null) Destroy(waterMesh);
     }
 
     private void AddFace(Vector3 blockCenter, Vector3Int diraction, List<Vector3> vertices, List<int> triangles, List<Vector2> uv, BlockType block)
@@ -200,7 +331,7 @@ public class Chunk : MonoBehaviour
 
     bool IsSolid(BlockType block)
     {
-        return block != BlockType.Air && block != BlockType.Water;
+        return block != BlockType.Air && block != BlockType.Water && block != BlockType.Lava;
     }
 
     public void SetBlock(int x, int y, int z, BlockType type)
@@ -227,6 +358,11 @@ public class Chunk : MonoBehaviour
 
     public void GenerateData(int chunkX, int chunkZ, float heightOffsetX, float heightOffsetZ, float biomeOffsetX, float biomeOffsetZ, int waterLevel)
     {
+        chunkIndexX = chunkX;
+        chunkIndexZ = chunkZ;
+
+        world = GetComponentInParent<WorldGenerator>();
+
         blocks = new BlockType[size, height, size];
 
         int[,] heights = new int[size, size];
@@ -272,10 +408,17 @@ public class Chunk : MonoBehaviour
                 SetBlock(localX, heightBlocks - 8, localZ, BlockType.Deepslate);
                 SetBlock(localX, heightBlocks - 9, localZ, BlockType.Deepslate);// Канец ставление блоков
 
-                for (int y = heightBlocks - 10; y < minY; y--)// Цыкл для бедрока
+                for (int y = minY; y <= heightBlocks - 10; y++)
                 {
-                    SetBlock(localX, heightBlocks - y, localZ, BlockType.Bedrock);
+                    SetBlock(localX, y, localZ, BlockType.Bedrock);
                 }
+
+
+
+                //for (int y = heightBlocks - 10; y < minY; y--)// Цыкл для бедрока
+                //{
+                //    SetBlock(localX, heightBlocks - y, localZ, BlockType.Bedrock);
+                //}
 
                 for (int y = heightBlocks + 1; y <= waterLevel; y++)
                 {
@@ -283,8 +426,8 @@ public class Chunk : MonoBehaviour
                 }
             }
 
-            GenerateTrees(heights, desert, waterLevel);
         }
+        GenerateTrees(heights, desert, waterLevel);
     }
 
     //private Vector2Int GetTextureTile(BlockType block, Vector3Int diraction)
@@ -337,7 +480,8 @@ public class Chunk : MonoBehaviour
         {
             for (int dz = -1; dz <= 1; dz++)
             {
-                SetBlock(x + dx, crownY, z + dz, BlockType.OakLeaves);// Ставица листва
+                if (dx == 0 && dz == 0) SetBlock(x, crownY, z, BlockType.OakLog);
+                else SetBlock(x + dx, crownY, z + dz, BlockType.OakLeaves);// Ставица листва
             }
         }
 
@@ -360,7 +504,7 @@ public class Chunk : MonoBehaviour
 
                 if (!desert[x, z] && groundY >= waterLevel)
                 {
-                    int treeHeight = Random.Range(3, 5);
+                    int treeHeight = Random.Range(2, 4);
                     bool hasSpace = true;
 
                     for (int dx = -1; dx <= 1; dx++)

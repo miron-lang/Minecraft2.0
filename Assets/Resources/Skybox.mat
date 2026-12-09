@@ -1,0 +1,76 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Skybox
+  m_Shader: {fileID: 4800000, guid: 3fe4f7d6a62444ca957fccece0abfc80, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties:
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _SunTex:
+        m_Texture: {fileID: 2800000, guid: f9c38b8edfa543e5934d791886d88a87, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonTex:
+        m_Texture: {fileID: 2800000, guid: 5541f076c85f4322b892f52aeffd0a66, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonPhase0:
+        m_Texture: {fileID: 2800000, guid: 5541f076c85f4322b892f52aeffd0a66, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonPhase1:
+        m_Texture: {fileID: 2800000, guid: 460ee40cdcf94bcda284fa5fc45e55fa, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonPhase2:
+        m_Texture: {fileID: 2800000, guid: 377a4755f1d447fd9c8759b3a5754aed, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonPhase3:
+        m_Texture: {fileID: 2800000, guid: 68729c8a9726407bb11b5f37aead09a7, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonPhase4:
+        m_Texture: {fileID: 2800000, guid: 49654e98fd5b41df923fa00c75cde3c0, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonPhase5:
+        m_Texture: {fileID: 2800000, guid: c255800549664efbad757ba8744ee33e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonPhase6:
+        m_Texture: {fileID: 2800000, guid: e70d916155004a9fb7c832930b9d2274, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MoonPhase7:
+        m_Texture: {fileID: 2800000, guid: 9916e243556b431ea22ba64401710860, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _SunSize: 0.5
+    - _MoonSize: 0.5
+    - _Daylight: 1
+    m_Colors:
+    - _SunDirection: {r: 0, g: 1, b: 0, a: 0}
+    - _SkyRight: {r: 1, g: 0, b: 0, a: 0}
+    - _SkyUp: {r: 0, g: 0, b: 1, a: 0}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

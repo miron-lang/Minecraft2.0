@@ -8,6 +8,7 @@ public class Movement : MonoBehaviour
 {
     [Header("Rigid body")]
     private Rigidbody rb;// Физика игрока
+    private Fly fly;
     private BoxCollider bodyBox;// Хитбокс игрока
     private PhysicsMaterial movementMaterial;
     private int bodyId;
@@ -19,6 +20,8 @@ public class Movement : MonoBehaviour
     [Header("Movement settings")]
     [SerializeField] float walkingSpeed = 4.3f;// Скорость ходьбы
     [SerializeField] float runningSpeed = 5.6f;// Скорость бега
+    public float WalkingSpeed => walkingSpeed;
+    public float RunningSpeed => runningSpeed;
     [SerializeField] float acceleration = 60f;// Разгон игрока
     [Range(0f, 1f)] public float backwardsMultiplayer = 0.8f;// Наскоко медлене ходба/бег назад
     public bool isRunning;
@@ -85,6 +88,7 @@ public class Movement : MonoBehaviour
     {
         ApplySavedBalance();
         rb = GetComponent<Rigidbody>();
+        fly = GetComponent<Fly>();
         rb.centerOfMass = Vector3.zero;
         rb.constraints |= RigidbodyConstraints.FreezeRotation;// Чтобы игрок не заваливался
         rb.interpolation = RigidbodyInterpolation.Interpolate;
@@ -133,6 +137,9 @@ public class Movement : MonoBehaviour
 
     void OnEnable()
     {
+        fly = GetComponent<Fly>();
+        if (fly == null) fly = gameObject.AddComponent<Fly>();// Подключаем полёт и в уже открытой сцене
+        Crosshair.EnsureCrosshair();
         Physics.ContactModifyEvent += CheckBlockContacts;
         Physics.ContactModifyEventCCD += CheckFastBlockContacts;
     }
@@ -213,10 +220,13 @@ public class Movement : MonoBehaviour
         moveInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         moveInput = Vector2.ClampMagnitude(moveInput, 1f);// Та же скорость по диагонали
         var keyboard = Keyboard.current;
-        crouchHeld = Input.GetKey(KeyCode.LeftShift) || (keyboard != null && keyboard.leftShiftKey.isPressed);
-        isRunning = !isCrouching && keyboard != null && keyboard.leftCtrlKey.isPressed;
+        bool flying = fly != null && fly.isActiveAndEnabled && fly.isFlying;
+        crouchHeld = !flying && (Input.GetKey(KeyCode.LeftShift) || (keyboard != null && keyboard.leftShiftKey.isPressed));
+        isRunning = !flying && !isCrouching && keyboard != null && keyboard.leftCtrlKey.isPressed;
 
-        if (Input.GetKeyDown(KeyCode.Space) || (keyboard != null && keyboard.spaceKey.wasPressedThisFrame))// Если пробел нажат
+        if (flying || (fly != null && fly.SpaceConsumedThisFrame))
+            jumpBuffer = 0f;
+        else if (Input.GetKeyDown(KeyCode.Space) || (keyboard != null && keyboard.spaceKey.wasPressedThisFrame))// Если пробел нажат
             jumpBuffer = 0.12f;// Время на прыжок перед приземлением
 
         float sensitivity = mouseSensitivity / 100f;
@@ -230,7 +240,7 @@ public class Movement : MonoBehaviour
             thirdFace.SetActive(!isFirstFace);
         }
 
-        bool isMoving = moveInput.sqrMagnitude > 0f;
+        bool isMoving = !flying && moveInput.sqrMagnitude > 0f;
         anim.SetBool("Walk", isMoving && !isRunning);
         anim.SetBool("Run", isMoving && isRunning);
         anim.SetBool("Crouch", isCrouching);
@@ -299,6 +309,12 @@ public class Movement : MonoBehaviour
         rb.MoveRotation(rotation);// Поворот игрока мышкой
         UpdateCrouch(rotation);
         FindNearbyBlocks();
+        if (fly != null && fly.isActiveAndEnabled && fly.isFlying)
+        {
+            jumpBuffer = 0f;
+            fly.Move(rotation);
+            return;
+        }
 
         float forward = moveInput.y;
         if (forward < 0f)

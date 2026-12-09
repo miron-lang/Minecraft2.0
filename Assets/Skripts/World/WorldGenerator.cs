@@ -32,7 +32,7 @@ public class WorldGenerator : MonoBehaviour
     public GameObject water;
 
     [Header("Chunks")]
-    public Material chunkMaterial;
+    public Chunk[,] chunks;
     public int size = 16;
     public int chunksX = 4;
     public int chunksZ = 4;
@@ -66,9 +66,18 @@ public class WorldGenerator : MonoBehaviour
         chunkObject.transform.localPosition = new Vector3(chunkX * Chunk.size, 0, chunkZ * Chunk.size);
 
         Chunk chunk = chunkObject.AddComponent<Chunk>();
+        chunks[chunkX, chunkZ] = chunk;
+
         chunk.GenerateData(chunkX, chunkZ, heightOffsetX, heightOffsetZ, biomeOffsetX, biomeOffsetZ, waterLevelY);
 
-        chunk.BuildMesh(chunkMaterial);
+        //chunk.BuildMesh();
+    }
+
+    public Chunk GetChunk(int x, int z)
+    {
+        if (chunks == null || x < 0 || z < 0 || x >= chunks.GetLength(0) || z >= chunks.GetLength(1)) return null;
+
+        return chunks[x, z];
     }
 
     public bool TryFindCell(Vector3 worldPoint, out Chunk chunk, out Vector3Int cell)
@@ -104,12 +113,20 @@ public class WorldGenerator : MonoBehaviour
 
         blockHight = new int[xSize, zSize];
         isBlockDesert = new bool[xSize, zSize];
+        chunks = new Chunk[chunksX, chunksZ];
 
         for (int x = 0; x < chunksX; x++)// Генераыя по x
         {
             for (int z = 0; z < chunksZ; z++)// На каждый x по 16 блоков по оси z
             {
                 GenerateChunks(x, z);
+            }
+        }
+        for (int x = 0; x < chunksX; x++)// Генераыя по x
+        {
+            for (int z = 0; z < chunksZ; z++)// На каждый x по 16 блоков по оси z
+            {
+                chunks[x, z].BuildMesh();
             }
         }
     }

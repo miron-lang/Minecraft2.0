@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &480110701
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 480110702}
+  - component: {fileID: 480110703}
+  m_Layer: 0
+  m_Name: Clouds
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &480110702
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 480110701}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &480110703
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 480110701}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f00d976f848d4257a76a194784001085, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Clouds
+  player: {fileID: 0}
+  texture: {fileID: 2800000, guid: b828848f72f542a9bdfa54a5d9916f03, type: 3}
+  material: {fileID: 2100000, guid: 74ec1d57e8e7433bbb59340542498322, type: 2}
+  is3D: 1
+  minHeight: 75
+  maxHeight: 125
+  heightNoise: 1
+  chunkDistance: 16
+  pixelSize: 8
+  thickness: 4
+  randomThickness: 1
+  minThickness: 2
+  maxThickness: 8
+  chunksPerFrame: 2
+  windDirection: {x: 1, y: 0}
+  minHeightSpeed: 0.4
+  maxHeightSpeed: 1.2
+  shadowStrength: 0.175

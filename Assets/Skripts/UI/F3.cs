@@ -26,6 +26,7 @@ public class F3 : MonoBehaviour
     private float fps;
     private float nextTextUpdate;
     private float nextTemperatureUpdate;
+    private SunMovement dayCycle;
     private readonly string[] playerLines = new string[9];
     private readonly string[] computerLines = new string[8];
     private Canvas panelCanvas;
@@ -125,7 +126,8 @@ public class F3 : MonoBehaviour
         playerLines[0] = $"FPS: {fps:0}";
         float average = frameSeconds > 0f ? frameTimes.Count / frameSeconds : 0f;
         playerLines[1] = FormattableString.Invariant($"Average FPS ({Mathf.Min(frameSeconds, AverageSeconds):0.0} s): {average:0}");
-        playerLines[2] = "";
+        if (dayCycle == null) dayCycle = FindFirstObjectByType<SunMovement>(FindObjectsInactive.Include);
+        playerLines[2] = dayCycle != null ? $"Day: {dayCycle.dayCount}" : "Day: unavailable";
         if (player != null)
         {
             Vector3 position = player.position;

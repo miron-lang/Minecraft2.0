@@ -1,5 +1,5 @@
-using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine;
 
 public class HotBarSlot : MonoBehaviour
 {
@@ -19,6 +19,8 @@ public class HotBarSlot : MonoBehaviour
             if (item != null && item.TryGetComponent(out Image image))
                 itemImage = image;// Картинка лежит внутри ячейки
         }
+
+        TryFindBlockType(out _);
     }
 
     void Update()
@@ -28,5 +30,21 @@ public class HotBarSlot : MonoBehaviour
 
         itemImage.sprite = mySprite;
         itemImage.enabled = mySprite != null;// Пустой слот без картинки
+    }
+
+    public bool TryFindBlockType(out BlockType type)
+    {
+        type = BlockType.Air;
+
+        bool found = myGameobject != null && System.Enum.TryParse(myGameobject.name, true, out type) && System.Enum.IsDefined(typeof(BlockType), type) && type != BlockType.Air;
+
+        myBlockType = found ? type : BlockType.Air;
+
+        return found;
+    }
+
+    private void OnValidate()
+    {
+        TryFindBlockType(out _);
     }
 }
