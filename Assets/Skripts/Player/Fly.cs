@@ -13,7 +13,7 @@ public class Fly : MonoBehaviour
 
     private Rigidbody rb;
     private const float FlySpeed = 7.5f;// Обычная скорость полёта
-    private const float SprintSpeed = 10f;// Скорость полёта на Ctrl
+    private const float SprintSpeed = 12.5f;// Скорость полёта на Ctrl
     private FlySpace controls = new FlySpace();
     private Vector2 moveInput;
     private bool spaceHeld;
@@ -21,8 +21,12 @@ public class Fly : MonoBehaviour
     private bool sprintHeld;
     private bool oldGravity;
 
+    private Movement movement;
+
     void OnEnable()
     {
+        movement = GetComponent<Movement>();
+
         rb = GetComponent<Rigidbody>();
         oldGravity = rb.useGravity;
         controls = new FlySpace(flying);// Сохраняем полёт при перезагрузке скриптов
@@ -32,7 +36,15 @@ public class Fly : MonoBehaviour
     void Update()
     {
         spaceHeld = Input.GetKey(KeyCode.Space);
+
+        if (!flying && movement != null && movement.inWater)
+        {
+            controls = new FlySpace();
+            return;
+        }
+
         controls.Read(spaceHeld, Time.unscaledTime, Mathf.Max(0.05f, doublePressTime));
+
         if (flying != controls.flying)
         {
             flying = controls.flying;

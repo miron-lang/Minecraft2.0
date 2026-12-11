@@ -26,6 +26,7 @@ public class Movement : MonoBehaviour
     [Range(0f, 1f)] public float backwardsMultiplayer = 0.8f;// Наскоко медлене ходба/бег назад
     public bool isRunning;
     private Vector2 moveInput;
+    private readonly SprintInput sprintInput = new SprintInput();
     [SerializeField, HideInInspector] bool balanceUpdated;
 
     [Header("Jump settings")]
@@ -53,6 +54,7 @@ public class Movement : MonoBehaviour
     [SerializeField] float mouseSensitivity = 100f;// Чувствительность мышки
     [SerializeField] GameObject firstFace;// Вид от первого лица
     [SerializeField] GameObject thirdFace;// Вид от третьего лица
+    public Camera currentCamera;
     public float cameraPitch;// Наклон камеры
     public bool isFirstFace = true;
     private float yaw;
@@ -66,6 +68,23 @@ public class Movement : MonoBehaviour
 
     [Header("Animations")]
     [SerializeField] Animator anim;
+    private SwimmingAnimation swimmingAnimation;
+
+    [Header("Swimming")]
+    [SerializeField] WorldGenerator world;
+    [SerializeField] float swimSpeed = 2.2f;// Скорость в воде
+    [SerializeField] float swimSprintSpeed = 5.6f;// Скорость спринта в воде
+    [SerializeField] float swimUpSpeed = 3.5f;
+    [SerializeField] float swimDownSpeed = 2.5f;
+    [SerializeField] float sinkingSpeed = 0.5f;
+    [SerializeField] float swimAcceleration = 8f;
+    [SerializeField] GameObject underWaterUI;
+    private Chunk waterChunk;
+    private bool swimUp, swimDown;
+    private bool swimColliderActive;
+
+    public bool inWater { get; private set; }
+    public bool isSwimming { get; private set; }// Поза плавания токо при спринте
 
     void OnValidate()
     {
@@ -86,6 +105,7 @@ public class Movement : MonoBehaviour
 
     void Awake()
     {
+        currentCamera = firstFace.GetComponent<Camera>();
         ApplySavedBalance();
         rb = GetComponent<Rigidbody>();
         fly = GetComponent<Fly>();
@@ -133,13 +153,20 @@ public class Movement : MonoBehaviour
 
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+
+        if (world == null) world = FindFirstObjectByType<WorldGenerator>();
+        swimmingAnimation = new SwimmingAnimation(transform);
     }
 
     void OnEnable()
     {
+        if (swimmingAnimation == null) swimmingAnimation = new SwimmingAnimation(transform);
         fly = GetComponent<Fly>();
         if (fly == null) fly = gameObject.AddComponent<Fly>();// Подключаем полёт и в уже открытой сцене
         Crosshair.EnsureCrosshair();
+        UnderwaterEffect waterEffect = GetComponent<UnderwaterEffect>();
+        if (waterEffect == null) waterEffect = gameObject.AddComponent<UnderwaterEffect>();
+        if (underWaterUI != null) waterEffect.overlay = underWaterUI;
         Physics.ContactModifyEvent += CheckBlockContacts;
         Physics.ContactModifyEventCCD += CheckFastBlockContacts;
     }
@@ -148,6 +175,40 @@ public class Movement : MonoBehaviour
     {
         Physics.ContactModifyEvent -= CheckBlockContacts;
         Physics.ContactModifyEventCCD -= CheckFastBlockContacts;
+        swimmingAnimation?.Reset();
+        sprintInput.Reset();
+        isSwimming = false;
+        isRunning = false;
+        if (swimColliderActive && bodyBox != null && rb != null && CanFitBody(standingSize, standingCenter, rb.rotation))
+        {
+            bodyBox.size = standingSize;
+            bodyBox.center = standingCenter;
+            swimColliderActive = false;
+        }
+    }
+
+    public bool IsWaterAt(Vector3 position)
+    {
+        if (world == null) return false;
+        if (waterChunk != null)
+        {
+            Vector3Int cachedCell = Vector3Int.FloorToInt(waterChunk.transform.InverseTransformPoint(position) + Vector3.one * 0.5f);
+            if (cachedCell.x >= 0 && cachedCell.x < Chunk.size && cachedCell.z >= 0 && cachedCell.z < Chunk.size)
+                return cachedCell.y >= Chunk.minY && cachedCell.y <= Chunk.maxY && waterChunk.GetBlock(cachedCell.x, cachedCell.y, cachedCell.z) == BlockType.Water;
+        }
+        if (!world.TryFindCell(position, out Chunk chunk, out Vector3Int cell)) return false;
+        waterChunk = chunk;// Не ищем все чянки каждый кадр пока игрок в том же
+        return chunk.GetBlock(cell.x, cell.y, cell.z) == BlockType.Water;
+    }
+
+    void MoveInWater(Quaternion rotation)
+    {
+        Vector3 targetVelocity = SwimmingMotion.Velocity(moveInput, rotation, cameraPitch, isSwimming,
+            swimUp, swimDown, swimSpeed, swimSprintSpeed, swimUpSpeed, swimDownSpeed, sinkingSpeed);
+        rb.linearVelocity = Vector3.MoveTowards(rb.linearVelocity, targetVelocity, swimAcceleration * Time.fixedDeltaTime);
+        jumpBuffer = 0f;
+        if (rb.useGravity)
+            rb.AddForce(-Physics.gravity, ForceMode.Acceleration);
     }
 
     void FindNearbyBlocks()// Целые блоки вокруг игрока
@@ -217,12 +278,18 @@ public class Movement : MonoBehaviour
 
     void Update()
     {
+        swimmingAnimation?.Restore();// Возвращяем позу до обычного аниматора
+
         moveInput = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical"));
         moveInput = Vector2.ClampMagnitude(moveInput, 1f);// Та же скорость по диагонали
         var keyboard = Keyboard.current;
         bool flying = fly != null && fly.isActiveAndEnabled && fly.isFlying;
-        crouchHeld = !flying && (Input.GetKey(KeyCode.LeftShift) || (keyboard != null && keyboard.leftShiftKey.isPressed));
-        isRunning = !flying && !isCrouching && keyboard != null && keyboard.leftCtrlKey.isPressed;
+        swimUp = Input.GetKey(KeyCode.Space) || (keyboard != null && keyboard.spaceKey.isPressed);
+        swimDown = Input.GetKey(KeyCode.LeftShift) || (keyboard != null && keyboard.leftShiftKey.isPressed);
+        crouchHeld = !flying && !inWater && swimDown;
+        bool sprintHeld = Input.GetKey(KeyCode.LeftControl) || (keyboard != null && keyboard.leftCtrlKey.isPressed);
+        isRunning = sprintInput.Read(moveInput.y > 0.1f, sprintHeld, !flying && !crouchHeld && !isCrouching, Time.unscaledTime);
+        isSwimming = inWater && isRunning && (isSwimming || IsWaterAt(firstFace.transform.position));
 
         if (flying || (fly != null && fly.SpaceConsumedThisFrame))
             jumpBuffer = 0f;
@@ -238,9 +305,11 @@ public class Movement : MonoBehaviour
             isFirstFace = !isFirstFace;
             firstFace.SetActive(isFirstFace);
             thirdFace.SetActive(!isFirstFace);
+
+            currentCamera = isFirstFace ? firstFace.GetComponent<Camera>() : thirdFace.GetComponent<Camera>();
         }
 
-        bool isMoving = !flying && moveInput.sqrMagnitude > 0f;
+        bool isMoving = !flying && !inWater && moveInput.sqrMagnitude > 0f;
         anim.SetBool("Walk", isMoving && !isRunning);
         anim.SetBool("Run", isMoving && isRunning);
         anim.SetBool("Crouch", isCrouching);
@@ -249,9 +318,17 @@ public class Movement : MonoBehaviour
 
     void LateUpdate()
     {
+        Vector3 swimmingCenter = SwimmingMotion.ColliderCenter(standingSize, standingCenter);
+        swimmingAnimation?.Apply(isSwimming, swimColliderActive, cameraPitch, Time.deltaTime, standingCenter, swimmingCenter);
         cameraPivot.localRotation = Quaternion.Euler(cameraPitch, 0f, 0f);
         crouchDrop = Mathf.MoveTowards(crouchDrop, isCrouching ? crouchDistance : 0f, 2.2f * Time.deltaTime);
         cameraPivot.localPosition = standingPivot + Vector3.down * crouchDrop;
+        if (swimmingAnimation != null)
+        {
+            Vector3 eyes = swimmingCenter + Vector3.up * 0.1f;
+            Vector3 swimmingPivot = eyes - cameraPivot.localRotation * firstFace.transform.localPosition;
+            cameraPivot.localPosition = Vector3.Lerp(cameraPivot.localPosition, swimmingPivot, swimmingAnimation.Weight);// Глаза внутри хитбокса даже у стены
+        }
         if (head != null)
             head.rotation = cameraPivot.rotation;// Поворот головы за камерой
 
@@ -288,6 +365,33 @@ public class Movement : MonoBehaviour
 
     void UpdateCrouch(Quaternion rotation)// Высота игрока на Shift
     {
+        if (isSwimming)
+        {
+            Vector3 size = SwimmingMotion.ColliderSize;
+            Vector3 center = SwimmingMotion.ColliderCenter(standingSize, standingCenter);
+            if (!swimColliderActive && !CanFitBody(size, center, rotation))
+            {
+                isSwimming = false;
+                return;
+            }
+            bodyBox.size = size;
+            bodyBox.center = center;
+            swimColliderActive = true;
+            isCrouching = false;
+            return;
+        }
+        if (swimColliderActive)
+        {
+            float exitDrop = crouchHeld ? crouchDistance : 0f;
+            Vector3 size = standingSize - Vector3.up * exitDrop;
+            Vector3 center = standingCenter - Vector3.up * (exitDrop * 0.5f);
+            if (!CanFitBody(size, center, rotation)) return;// Под потолком не раздуваем хитбокс в блок
+            bodyBox.size = size;
+            bodyBox.center = center;
+            swimColliderActive = false;
+            isCrouching = crouchHeld;
+            return;
+        }
         if (crouchHeld == isCrouching)
             return;
         if (!crouchHeld && crouchDistance > 0.002f)
@@ -303,8 +407,26 @@ public class Movement : MonoBehaviour
         bodyBox.center = standingCenter - Vector3.up * (drop * 0.5f);// Ноги остаются на земле
     }
 
+    bool CanFitBody(Vector3 size, Vector3 center, Quaternion rotation)
+    {
+        Vector3 scale = transform.lossyScale;
+        Vector3 half = Vector3.Scale(size, scale) * 0.5f - Vector3.one * 0.002f;
+        return !Physics.CheckBox(rb.position + rotation * Vector3.Scale(center, scale), half, rotation, solidLayers, QueryTriggerInteraction.Ignore);
+    }
+
     void FixedUpdate()
     {
+        Bounds bounds = bodyBox.bounds;
+        Vector3 feetPoint = new Vector3(bounds.center.x, bounds.min.y + 0.1f, bounds.center.z);
+
+        inWater = IsWaterAt(bounds.center) || IsWaterAt(feetPoint);
+        if (!inWater || (fly != null && fly.isActiveAndEnabled && fly.isFlying)) isSwimming = false;
+
+        if (inWater)
+        {
+            crouchHeld = false;
+        }
+
         Quaternion rotation = Quaternion.Euler(0f, yaw, 0f);
         rb.MoveRotation(rotation);// Поворот игрока мышкой
         UpdateCrouch(rotation);
@@ -316,12 +438,18 @@ public class Movement : MonoBehaviour
             return;
         }
 
+        if (inWater)
+        {
+            MoveInWater(rotation);
+            return;
+        }
+
         float forward = moveInput.y;
         if (forward < 0f)
             forward *= backwardsMultiplayer;
 
         float speed = isRunning ? runningSpeed : walkingSpeed;
-        if (isCrouching)
+        if (isCrouching || swimColliderActive)
             speed = crouchingSpeed;
 
         Vector3 targetVelocity = rotation * new Vector3(moveInput.x, 0f, forward) * speed;
@@ -350,8 +478,8 @@ public class Movement : MonoBehaviour
 
     bool HasSupport(Vector3 position, Quaternion rotation)// Есть ли земля под ногами
     {
-        Vector3 half = new Vector3(standingSize.x * 0.5f - EdgeInset, 0.002f, standingSize.z * 0.5f - EdgeInset);
-        return FloorUnder(position + rotation * standingCenter, half, rotation);
+        Vector3 half = new Vector3(bodyBox.size.x * 0.5f - EdgeInset, 0.002f, bodyBox.size.z * 0.5f - EdgeInset);
+        return FloorUnder(position + rotation * bodyBox.center, half, rotation);
     }
 
     bool FloorUnder(Vector3 start, Vector3 half, Quaternion rotation)
