@@ -18,6 +18,7 @@ public class Chunk : MonoBehaviour
     public const int height = (maxY - minY) + 1;
 
     private BlockType[,,] blocks = new BlockType[size, height, size];
+    private Quaternion[,,] blockRotations = new Quaternion[size, height, size];
 
     private Mesh generatedMesh;
 
@@ -154,6 +155,7 @@ public class Chunk : MonoBehaviour
                 for (int z = 0; z < size; z++)
                 {
                     BlockType block = GetBlock(x, y, z);
+                    Quaternion rotation = GetBlockRotation(x, y, z);
 
                     if (IsSolid(block))
                     {
@@ -168,7 +170,8 @@ public class Chunk : MonoBehaviour
                         {
                             if (face.direction != Vector3Int.zero)
                             {
-                                Vector3Int neighborCell = new Vector3Int(x, y, z) + face.direction;
+                                Vector3Int rotatedDiraction = Vector3Int.RoundToInt(rotation * (Vector3)face.direction);
+                                Vector3Int neighborCell = new Vector3Int(x, y, z) + rotatedDiraction;
                                 BlockType neighbor = GetBlockWithNeighbors(neighborCell.x, neighborCell.y, neighborCell.z);
                                 // У твёрдого соседа пытаемся получить шаблон.
                                 BlockCatalog.Template neighborTemplate = IsSolid(neighbor)
@@ -198,7 +201,7 @@ public class Chunk : MonoBehaviour
                             Vector3 center = new Vector3(x, y, z);
                             // Перебираем готовые вершины группы префаба.
                             foreach (Vector3 vertex in face.vertices)
-                                vertices.Add(center + vertex);// Переносим вершины из центра префаба в клетку блока.
+                                vertices.Add(center + rotation * vertex);// Переносим вершины из центра префаба в клетку блока.
 
                             // Копируем UV целиком, сохраняя их соответствие вершинам.
                             uv.AddRange(face.uv);
@@ -334,7 +337,7 @@ public class Chunk : MonoBehaviour
         return block != BlockType.Air && block != BlockType.Water && block != BlockType.Lava;
     }
 
-    public void SetBlock(int x, int y, int z, BlockType type)
+    public void SetBlock(int x, int y, int z, BlockType type, Quaternion rotation = default)
     {
         if (x < 0 || x >= size || y < minY || y > maxY || z < 0 || z >= size)
         {
@@ -345,6 +348,7 @@ public class Chunk : MonoBehaviour
         int arrayY = y - minY;
 
         blocks[x, arrayY, z] = type;
+        blockRotations[x, arrayY, z] = type == BlockType.Air || rotation.Equals(default(Quaternion)) ? Quaternion.identity : rotation.normalized;
     }
 
     public BlockType GetBlock(int x, int y, int z)
@@ -356,6 +360,15 @@ public class Chunk : MonoBehaviour
         return blocks[x, arrayY, z];
     }
 
+    public Quaternion GetBlockRotation(int x, int y, int z)
+    {
+        if (x < 0 || x >= size || y < minY || y > maxY || z < 0 || z >= size) return Quaternion.identity;
+
+        Quaternion rotation = blockRotations[x, y - minY, z];
+
+        return rotation.Equals(default(Quaternion)) ? Quaternion.identity : rotation;
+    }
+
     public void GenerateData(int chunkX, int chunkZ, float heightOffsetX, float heightOffsetZ, float biomeOffsetX, float biomeOffsetZ, int waterLevel)
     {
         chunkIndexX = chunkX;
@@ -364,6 +377,7 @@ public class Chunk : MonoBehaviour
         world = GetComponentInParent<WorldGenerator>();
 
         blocks = new BlockType[size, height, size];
+        blockRotations = new Quaternion[size, height, size];
 
         int[,] heights = new int[size, size];
         bool[,] desert = new bool[size, size];

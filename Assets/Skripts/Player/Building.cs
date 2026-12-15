@@ -35,7 +35,48 @@ public class Building : MonoBehaviour
         }
     }
 
-    void PlaceBlock()// Ставим выбранный блок
+    static Quaternion GetPlacementRotation(BlockType type, Vector3Int face, Vector3 viewDiraction)
+    {
+        string name = type.ToString();
+        bool axisBlock = 
+            name.EndsWith("Log", System.StringComparison.Ordinal) ||
+            name.EndsWith("Stem", System.StringComparison.Ordinal) ||
+            type == BlockType.Basalt ||
+            type == BlockType.PolishedBasalt ||
+            type == BlockType.QuartzPillar ||
+            type == BlockType.PurpurPillar ||
+            type == BlockType.BoneBlock ||
+            type == BlockType.HayBlock ||
+            type == BlockType.BambooBlock ||
+            type == BlockType.StrippedBambooBlock;
+
+        if (axisBlock)
+        {
+            if (face.x != 0)
+            {
+                return Quaternion.Euler(0f, 0f, 90f);
+            }
+            if (face.z != 0)
+            {
+                return Quaternion.Euler(90f, 0f, 0f);
+            }
+            return Quaternion.identity;
+        }
+
+        Vector3 facing = -viewDiraction;
+        facing.y = 0f;
+
+        if (facing.sqrMagnitude < 0.001f)
+        {
+            return Quaternion.identity;
+        }
+
+        float yaw = Mathf.Round(Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg / 90f) * 90f;
+
+        return Quaternion.Euler(0f, yaw, 0f);
+    }
+
+void PlaceBlock()// Ставим выбранный блок
     {
         if (hotBar == null || hotBar.currentItem == null || !TryHit(out RaycastHit hit))
             return;
@@ -64,7 +105,11 @@ public class Building : MonoBehaviour
 
         if (Physics.CheckBox(blockCenter, Vector3.one * 0.499f, chunk.transform.rotation, Physics.AllLayers, QueryTriggerInteraction.Ignore)) return;
 
-        chunk.SetBlock(cell.x, cell.y, cell.z, currentBlock);
+        Vector3Int face = Vector3Int.RoundToInt(chunk.transform.InverseTransformDirection(hit.normal));
+        Vector3 viewDiraction = chunk.transform.InverseTransformDirection(cameraSkript.transform.forward);
+        Quaternion quaternon = GetPlacementRotation(currentBlock, face, viewDiraction);
+
+        chunk.SetBlock(cell.x, cell.y, cell.z, currentBlock, quaternon);
 
         chunk.UpdateNeighborsMesh(cell);
     }
