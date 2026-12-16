@@ -1,41 +1,25 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class WorldGenerator : MonoBehaviour
 {
-    [Header("Desert")]
-    public GameObject sandStone;
-
-    [Header("Plains")]
-    public GameObject dirt;
-
-    [Header("Evry")]
-    public GameObject stone;
-    public GameObject deepslate;
-    public GameObject bedrock;
-    public GameObject andesite;
-    public GameObject tuff;
-    public GameObject grassBlock;
-    public GameObject sand;
-
-    [Header("Trees")]
-    public GameObject oakLeave;
-    public GameObject oakLog;
-    private int[,] blockHight;
-    private bool[,] isBlockDesert;
-
     [Header("World size")]
     public int xSize;// Рамземер мира по x
     public int zSize;// Рамземер мира по z
 
     [Header("Lakes, rivers and oceans")]
     public int waterLevelY = 2;
-    public GameObject water;
 
     [Header("Chunks")]
-    public Chunk[,] chunks;
+    //public Chunk[,] chunks;
+    readonly Dictionary<Vector2Int, Chunk> chunks = new Dictionary<Vector2Int, Chunk>();
+    public int seed = 12345;
     public int size = 16;
     public int chunksX = 4;
     public int chunksZ = 4;
+
+    [SerializeField] Transform player;
+    [SerializeField, Min(1)] int loadRadius = 2;
 
     private float biomeOffsetX;
     private float biomeOffsetZ;
@@ -58,6 +42,10 @@ public class WorldGenerator : MonoBehaviour
 
     void GenerateChunks(int chunkX, int chunkZ)
     {
+        Vector2Int key = new Vector2Int(chunksX, chunksZ);
+
+        if (chunks.ContainsKey(key)) return;
+
         GameObject chunkObject = new GameObject($"Chunk_{chunkX}_{chunkZ}");
         int blockLayer = LayerMask.NameToLayer("block");
         if (blockLayer >= 0) chunkObject.layer = blockLayer;
@@ -66,54 +54,69 @@ public class WorldGenerator : MonoBehaviour
         chunkObject.transform.localPosition = new Vector3(chunkX * Chunk.size, 0, chunkZ * Chunk.size);
 
         Chunk chunk = chunkObject.AddComponent<Chunk>();
-        chunks[chunkX, chunkZ] = chunk;
+        chunks.Add(key, chunk);
 
-        chunk.GenerateData(chunkX, chunkZ, heightOffsetX, heightOffsetZ, biomeOffsetX, biomeOffsetZ, waterLevelY);
+        Random.State previusState = Random.state;
+        int chunkSeed = unchecked(seed^(chunksX * 7385603)^(chunksZ * 3985143));
 
-        //chunk.BuildMesh();
+        try
+        {
+            Random.InitState(chunkSeed);
+
+            chunk.GenerateData(chunkX, chunkZ, heightOffsetX, heightOffsetZ, biomeOffsetX, biomeOffsetZ, waterLevelY);
+        }
+        finally
+        {
+            Random.state = previusState;
+        }
     }
 
     public Chunk GetChunk(int x, int z)
     {
-        if (chunks == null || x < 0 || z < 0 || x >= chunks.GetLength(0) || z >= chunks.GetLength(1)) return null;
+        //if (chunks == null || x < 0 || z < 0 || x >= chunks.GetLength(0) || z >= chunks.GetLength(1)) return null;
 
-        return chunks[x, z];
+        Vector2Int key = new Vector2Int(x, z);
+        chunks.TryGetValue(key, out Chunk chunk);
+
+        return chunk;
     }
 
     public bool TryFindCell(Vector3 worldPoint, out Chunk chunk, out Vector3Int cell)
     {
-        chunk = null;
-        cell = default;
+        Vector3 localPoint = transform.InverseTransformPoint(worldPoint);
+        Vector3Int worldCell = Vector3Int.FloorToInt(localPoint + Vector3.one * 0.5f);
+        int chunkX = Mathf.FloorToInt((float) worldCell.x / Chunk.size);
+        int chunkZ = Mathf.FloorToInt((float)worldCell.z / Chunk.size);
 
-        foreach (Chunk candidate in GetComponentsInChildren<Chunk>())
-        {
-            Vector3 localPoint = candidate.transform.InverseTransformPoint(worldPoint);
-            Vector3Int localCell = Vector3Int.FloorToInt(localPoint + Vector3.one * 0.5f);
+        chunk = GetChunk(chunkX, chunkZ);
+        cell = new Vector3Int(worldCell.x - chunksX * Chunk.size, worldCell.y, worldCell.z - chunksX * Chunk.size);
 
-            if (localCell.x < 0 || localCell.x >= Chunk.size || localCell.y < Chunk.minY || localCell.y > Chunk.maxY || localCell.z < 0 || localCell.z >= Chunk.size)
-            {
-                continue;
-            }
-            
-            chunk = candidate;
-            cell = localCell;
-            
-            return true;
-        }
-
-        return false;
+        return chunk != null && cell.y >= Chunk.minY && cell.y <= Chunk.maxY;
     }
 
     public void GenerateWorld()
     {
-        biomeOffsetX = Random.Range(1000f, 10001f);
-        biomeOffsetZ = Random.Range(1000f, 10001f);
-        heightOffsetX = Random.Range(1000f, 10001f);
-        heightOffsetZ = Random.Range(1000f, 10001f);
+        foreach (Chunk chunk in chunks.Values)
+        {
+            if (chunk != null)
+            {
+                chunk.gameObject.SetActive(false);
+                Destroy(chunk.gameObject);
+            }
+        }
 
-        blockHight = new int[xSize, zSize];
-        isBlockDesert = new bool[xSize, zSize];
-        chunks = new Chunk[chunksX, chunksZ];
+        chunks.Clear();
+
+        System.Random random = new System.Random(seed);
+
+        biomeOffsetX = random.Next(1000, 10001);
+        biomeOffsetZ = random.Next(1000, 10001);
+        heightOffsetX = random.Next(1000, 10001);
+        heightOffsetZ = random.Next(1000, 10001);
+
+        //blockHight = new int[xSize, zSize];
+        //isBlockDesert = new bool[xSize, zSize];
+        //chunks = new Chunk[chunksX, chunksZ];
 
         for (int x = 0; x < chunksX; x++)// Генераыя по x
         {
@@ -122,12 +125,9 @@ public class WorldGenerator : MonoBehaviour
                 GenerateChunks(x, z);
             }
         }
-        for (int x = 0; x < chunksX; x++)// Генераыя по x
+        foreach (Chunk chunk in chunks.Values)
         {
-            for (int z = 0; z < chunksZ; z++)// На каждый x по 16 блоков по оси z
-            {
-                chunks[x, z].BuildMesh();
-            }
+            chunk.BuildMesh();
         }
     }
 
