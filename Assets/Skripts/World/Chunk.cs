@@ -351,6 +351,19 @@ public class Chunk : MonoBehaviour
         blockRotations[x, arrayY, z] = type == BlockType.Air || rotation.Equals(default(Quaternion)) ? Quaternion.identity : rotation.normalized;
     }
 
+    public void SetPlayerBlock(int x, int y, int z, BlockType type, Quaternion rotation = default)
+    {
+        if (x < 0 || x >= size || y < minY || y > maxY || z < 0 || z >= size)
+        {
+            Debug.LogError($"Ѕлок за гроницами ч€нка: {x}, {y}, {z}", this);
+            return;
+        }
+
+        SetBlock(x, y, z, type, rotation);
+
+        world.RememberBlockChange(new Vector2Int(chunkIndexX, chunkIndexZ), new Vector3Int(x, y, z), GetBlock(x, y, z), GetBlockRotation(x, y, z));
+    }
+
     public BlockType GetBlock(int x, int y, int z)
     {
         if (x < 0 || x >= size || y < minY || y > maxY || z < 0 || z >= size) return BlockType.Air;

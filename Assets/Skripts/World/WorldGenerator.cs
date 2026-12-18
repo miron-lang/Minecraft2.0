@@ -1,5 +1,9 @@
 using System.Collections.Generic;
+using System.Threading;
+using Unity.VisualScripting;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.LightTransport;
 
 public class WorldGenerator : MonoBehaviour
 {
@@ -12,11 +16,18 @@ public class WorldGenerator : MonoBehaviour
 
     [Header("Chunks")]
     //public Chunk[,] chunks;
-    readonly Dictionary<Vector2Int, Chunk> chunks = new Dictionary<Vector2Int, Chunk>();
     public int seed = 12345;
     public int size = 16;
     public int chunksX = 4;
     public int chunksZ = 4;
+
+    private struct BlockChange
+    {
+        public BlockType type;
+        public Quaternion rotation;
+    }
+    readonly Dictionary<Vector2Int, Dictionary<Vector3Int, BlockChange>> changes = new Dictionary<Vector2Int, Dictionary<Vector3Int, BlockChange>>();
+    readonly Dictionary<Vector2Int, Chunk> chunks = new Dictionary<Vector2Int, Chunk>();
 
     [SerializeField] Transform player;
     [SerializeField, Min(1)] int loadRadius = 2;
@@ -40,9 +51,75 @@ public class WorldGenerator : MonoBehaviour
         GenerateWorld();
     }
 
+    private void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.F8)) GenerateWorld();
+
+        if (player == null) return;
+
+        Vector2Int playerChunk = GetPlayerChunk();
+
+        for (int radius = 0; radius <= loadRadius; radius++)
+        {
+            for (int dx = -radius; dx <= radius; dx++)
+            {
+                for (int dz = -radius; dz <= radius; dz++)
+                {
+                    if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dz)) != radius) continue;
+
+                    int x = playerChunk.x + dx;
+                    int z = playerChunk.y + dz;
+
+                    if (GetChunk(x, z) != null) continue;
+
+                    GenerateChunks(x, z);
+
+                    GetChunk(x, z).BuildMesh();
+
+                    GetChunk(x - 1, z)?.BuildMesh();
+                    GetChunk(x, z -1)?.BuildMesh();
+                    GetChunk(x, z + 1)?.BuildMesh();
+                    GetChunk(x + 1, z)?.BuildMesh();
+                    
+                    return;
+                }
+            }
+        }
+    }
+
+    public void RememberBlockChange(Vector2Int chunkPosition, Vector3Int cell, BlockType type, Quaternion rotation)
+    {
+        if (!changes.TryGetValue(chunkPosition, out var chunkChanges))
+        {
+            chunkChanges = new Dictionary<Vector3Int, BlockChange>();
+            changes.Add(chunkPosition, chunkChanges);
+        }
+
+        chunkChanges[cell] = new BlockChange
+        {
+            type = type,
+            rotation = rotation
+        };
+    }
+
+    void ApplyBlockChanges(int chunkX, int chunkZ, Chunk chunk)
+    {
+        Vector2Int key = new Vector2Int(chunkX, chunkZ);
+
+        if (!changes.TryGetValue(key, out var chunkChanges)) return;
+
+        foreach (var entry in chunkChanges)
+        {
+            Vector3Int cell = entry.Key;
+            BlockChange change = entry.Value;
+
+            chunk.SetBlock(cell.x, cell.y, cell.y, change.type, change.rotation);
+        }
+    }
+
     void GenerateChunks(int chunkX, int chunkZ)
     {
-        Vector2Int key = new Vector2Int(chunksX, chunksZ);
+        Vector2Int key = new Vector2Int(chunkX, chunkZ);
 
         if (chunks.ContainsKey(key)) return;
 
@@ -57,13 +134,14 @@ public class WorldGenerator : MonoBehaviour
         chunks.Add(key, chunk);
 
         Random.State previusState = Random.state;
-        int chunkSeed = unchecked(seed^(chunksX * 7385603)^(chunksZ * 3985143));
+        int chunkSeed = unchecked(seed^(chunkX * 7385603)^(chunkZ * 3985143));
 
         try
         {
             Random.InitState(chunkSeed);
 
             chunk.GenerateData(chunkX, chunkZ, heightOffsetX, heightOffsetZ, biomeOffsetX, biomeOffsetZ, waterLevelY);
+            ApplyBlockChanges(chunkX, chunkZ, chunk);
         }
         finally
         {
@@ -89,7 +167,7 @@ public class WorldGenerator : MonoBehaviour
         int chunkZ = Mathf.FloorToInt((float)worldCell.z / Chunk.size);
 
         chunk = GetChunk(chunkX, chunkZ);
-        cell = new Vector3Int(worldCell.x - chunksX * Chunk.size, worldCell.y, worldCell.z - chunksX * Chunk.size);
+        cell = new Vector3Int(worldCell.x - chunkX * Chunk.size, worldCell.y, worldCell.z - chunkX * Chunk.size);
 
         return chunk != null && cell.y >= Chunk.minY && cell.y <= Chunk.maxY;
     }
@@ -118,23 +196,34 @@ public class WorldGenerator : MonoBehaviour
         //isBlockDesert = new bool[xSize, zSize];
         //chunks = new Chunk[chunksX, chunksZ];
 
-        for (int x = 0; x < chunksX; x++)// Генераыя по x
+        //for (int x = 0; x < chunksX; x++)// Генераыя по x
+        //{
+        //    for (int z = 0; z < chunksZ; z++)// На каждый x по 16 блоков по оси z
+        //    {
+        //        GenerateChunks(x, z);
+        //    }
+        //}
+        //foreach (Chunk chunk in chunks.Values)
+        //{
+        //    chunk.BuildMesh();
+        //}
+
+        if (player == null)
         {
-            for (int z = 0; z < chunksZ; z++)// На каждый x по 16 блоков по оси z
-            {
-                GenerateChunks(x, z);
-            }
+            Debug.LogError("Нету игрока");
+            return;
         }
-        foreach (Chunk chunk in chunks.Values)
-        {
-            chunk.BuildMesh();
-        }
+
+        Vector2Int playerChunk = GetPlayerChunk();
+
+        GenerateChunks(playerChunk.x, playerChunk.y);
+        GetChunk(playerChunk.x, playerChunk.y).BuildMesh();
     }
 
-    void SetBlock(GameObject block, int x, int y, int z, Transform parent = null)// Ставить блок(как /setBlock в маине)
+    Vector2Int GetPlayerChunk()
     {
-        Vector3 position = new Vector3(x, y, z);
+        Vector3 position = transform.InverseTransformPoint(player.position);
 
-        Instantiate(block, position, Quaternion.identity, parent == null ? transform : parent);// Ставица блок
+        return new Vector2Int(Mathf.FloorToInt((position.x + 0.5f) / Chunk.size), Mathf.FloorToInt((position.z + 0.5f) / Chunk.size));
     }
 }

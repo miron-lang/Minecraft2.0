@@ -409,24 +409,15 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e2e45b6a316f2d540a89f01689004cb8, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::WorldGenerator
-  sandStone: {fileID: 6713108335482333405, guid: 7318a9a0fa6faf24f8f19a27562b4693, type: 3}
-  dirt: {fileID: 1314332513397140968, guid: 85ab33d42b565594596793bdf90cd5f3, type: 3}
-  stone: {fileID: 1331989590216778126, guid: f43384bf9a686ba4694e5b842e4cd209, type: 3}
-  deepslate: {fileID: 6511303766524954177, guid: 91088be3ca15fd94ab2873a44df4379f, type: 3}
-  bedrock: {fileID: 1743947555482946706, guid: 8fa23b414424fd140ab319d5ba6793e9, type: 3}
-  andesite: {fileID: 3504676949410126884, guid: 82aa4fa0f1f2b7b48a839d671f8501f4, type: 3}
-  tuff: {fileID: 4812725082677434268, guid: 7e1ac5919a80b774fa5b0aa4e62bbf4a, type: 3}
-  grassBlock: {fileID: 748554284636780693, guid: a7f54e2f4e0b2e04b8a7e48b740f862f, type: 3}
-  sand: {fileID: 7121279597375393380, guid: deb14dd41f8a6414c8221f6e0a176c70, type: 3}
-  oakLeave: {fileID: 8266352363231381385, guid: 70d11692fb27f9441b875be51d50c5df, type: 3}
-  oakLog: {fileID: 2762503143693557287, guid: 9202776b7383f374799f8ee3ad1af374, type: 3}
   xSize: 128
   zSize: 128
   waterLevelY: 2
-  water: {fileID: 7687285572518757367, guid: 26f5447fb21976041b9c3e9b0b3f66ae, type: 3}
+  seed: 13074
   size: 16
-  chunksX: 64
-  chunksZ: 64
+  chunksX: 2
+  chunksZ: 2
+  player: {fileID: 1205778647}
+  loadRadius: 2
 --- !u!4 &292901651
 Transform:
   m_ObjectHideFlags: 0
@@ -436,7 +427,7 @@ Transform:
   m_GameObject: {fileID: 292901649}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalPosition: {x: -16, y: 0, z: -16}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -1826,7 +1817,7 @@ Transform:
   m_GameObject: {fileID: 1205778643}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 10, z: 0}
+  m_LocalPosition: {x: 0, y: 20, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:

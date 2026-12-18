@@ -109,7 +109,7 @@ void PlaceBlock()// Ставим выбранный блок
         Vector3 viewDiraction = chunk.transform.InverseTransformDirection(cameraSkript.transform.forward);
         Quaternion quaternon = GetPlacementRotation(currentBlock, face, viewDiraction);
 
-        chunk.SetBlock(cell.x, cell.y, cell.z, currentBlock, quaternon);
+        chunk.SetPlayerBlock(cell.x, cell.y, cell.z, currentBlock, quaternon);
 
         chunk.UpdateNeighborsMesh(cell);
     }
@@ -128,7 +128,7 @@ void PlaceBlock()// Ставим выбранный блок
 
         if (block == BlockType.Air || block == BlockType.Water || block == BlockType.Bedrock) return;
 
-        chunk.SetBlock(cell.x, cell.y, cell.z, BlockType.Air);
+        chunk.SetPlayerBlock(cell.x, cell.y, cell.z, BlockType.Air);
 
         WorldGenerator world = chunk.GetComponentInParent<WorldGenerator>();
 
